@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">Win11 Desktop</string>
+    <string name="app_subtitle">Windows 11 Phone Desktop – Latest Edition</string>
+
+    <!-- Modes -->
+    <string name="pc_mode_label">PC MODE</string>
+    <string name="phone_mode_label">Phone Mode</string>
+    <string name="pc_mode_on">PC Mode ON</string>
+    <string name="pc_mode_off">PC Mode OFF</string>
+    <string name="pc_mode_desc">Switch to Landscape Windows 11 Desktop</string>
+    <string name="phone_mode_desc">Normal Portrait Android Experience</string>
+
+    <!-- Desktop Icons -->
+    <string name="icon_this_pc">This PC</string>
+    <string name="icon_recycle_bin">Recycle Bin</string>
+    <string name="icon_file_explorer">File Explorer</string>
+    <string name="icon_browser">Browser</string>
+    <string name="icon_apps">Installed Apps</string>
+    <string name="icon_permissions">Permissions</string>
+    <string name="icon_settings">Settings</string>
+    <string name="icon_notes">Notepad</string>
+
+    <!-- Taskbar & Start -->
+    <string name="start_button_desc">Start Menu</string>
+    <string name="search_hint">Search apps &amp; tools…</string>
+    <string name="control_panel_desc">Quick Settings &amp; Control Panel</string>
+    <string name="exit_pc_mode">Exit PC Mode</string>
+    <string name="show_desktop">Show Desktop</string>
+
+    <!-- Window Controls -->
+    <string name="window_minimize">Minimize window</string>
+    <string name="window_maximize">Maximize or restore window</string>
+    <string name="window_close">Close window</string>
+    <string name="window_snap">Snap layout</string>
+    <string name="window_resize">Resize window</string>
+
+    <!-- Browser -->
+    <string name="browser_url_hint">Search or enter URL…</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_reload">Reload</string>
+    <string name="browser_external">Open externally</string>
+    <string name="browser_home">Home</string>
+
+    <!-- Accessibility descriptions -->
+    <string name="wifi_status">Wi-Fi status</string>
+    <string name="bluetooth_status">Bluetooth status</string>
+    <string name="battery_status">Battery status</string>
+    <string name="volume_status">Volume level</string>
+    <string name="brightness_status">Brightness level</string>
+    <string name="rotation_lock">Rotation lock</string>
+</resources>

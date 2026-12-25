@@ -1,0 +1,6 @@
+{
+  "name": "Win11 Phone Desktop",
+  "description": "Windows 11 inspired compact desktop experience for Android phones with PC Mode landscape switching, draggable multi-window workspace, real app launcher, and Permission Manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
