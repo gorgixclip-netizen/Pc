@@ -24,6 +24,8 @@ data class PersistedDesktopSettings(
     val compactTaskbar: Boolean = true,
     val snapEnabled: Boolean = true,
     val rotationLocked: Boolean = false,
+    val forceSystemLandscape: Boolean = true,
+    val showFloatingOverlayBar: Boolean = true,
     val pinnedPackages: Set<String> = emptySet(),
     val notepadText: String = "",
     val lastBrowserUrl: String = "https://www.google.com",
@@ -39,6 +41,8 @@ class DesktopPreferences(private val context: Context) {
         val COMPACT_TASKBAR = booleanPreferencesKey("compact_taskbar")
         val SNAP_ENABLED = booleanPreferencesKey("snap_enabled")
         val ROTATION_LOCKED = booleanPreferencesKey("rotation_locked")
+        val FORCE_SYSTEM_LANDSCAPE = booleanPreferencesKey("force_system_landscape")
+        val SHOW_FLOATING_OVERLAY_BAR = booleanPreferencesKey("show_floating_overlay_bar")
         val PINNED_PACKAGES = stringSetPreferencesKey("pinned_packages")
         val NOTEPAD_TEXT = stringPreferencesKey("notepad_text")
         val LAST_BROWSER_URL = stringPreferencesKey("last_browser_url")
@@ -55,6 +59,8 @@ class DesktopPreferences(private val context: Context) {
             compactTaskbar = prefs[Keys.COMPACT_TASKBAR] ?: true,
             snapEnabled = prefs[Keys.SNAP_ENABLED] ?: true,
             rotationLocked = prefs[Keys.ROTATION_LOCKED] ?: false,
+            forceSystemLandscape = prefs[Keys.FORCE_SYSTEM_LANDSCAPE] ?: true,
+            showFloatingOverlayBar = prefs[Keys.SHOW_FLOATING_OVERLAY_BAR] ?: true,
             pinnedPackages = prefs[Keys.PINNED_PACKAGES] ?: emptySet(),
             notepadText = prefs[Keys.NOTEPAD_TEXT] ?: "",
             lastBrowserUrl = prefs[Keys.LAST_BROWSER_URL] ?: "https://www.google.com",
@@ -84,6 +90,14 @@ class DesktopPreferences(private val context: Context) {
 
     suspend fun setRotationLocked(locked: Boolean) {
         context.desktopDataStore.edit { it[Keys.ROTATION_LOCKED] = locked }
+    }
+
+    suspend fun setForceSystemLandscape(enabled: Boolean) {
+        context.desktopDataStore.edit { it[Keys.FORCE_SYSTEM_LANDSCAPE] = enabled }
+    }
+
+    suspend fun setShowFloatingOverlayBar(show: Boolean) {
+        context.desktopDataStore.edit { it[Keys.SHOW_FLOATING_OVERLAY_BAR] = show }
     }
 
     suspend fun togglePinnedPackage(packageName: String) {

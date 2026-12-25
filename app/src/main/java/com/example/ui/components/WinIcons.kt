@@ -12,9 +12,12 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Grid4x4
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -95,6 +98,11 @@ fun DesktopAppBadge(
             Icons.Rounded.Public,
             Color(0xFFFFFFFF),
         )
+        DesktopAppType.GAMES_HUB -> Triple(
+            listOf(Color(0xFFEC4899), Color(0xFF8B5CF6)),
+            Icons.Rounded.SportsEsports,
+            Color(0xFFFFFFFF),
+        )
         DesktopAppType.INSTALLED_APPS -> Triple(
             listOf(Color(0xFF6366F1), Color(0xFF4338CA)),
             Icons.Rounded.Apps,
@@ -113,6 +121,21 @@ fun DesktopAppBadge(
         DesktopAppType.NOTEPAD -> Triple(
             listOf(Color(0xFF38BDF8), Color(0xFF0284C7)),
             Icons.Rounded.Description,
+            Color(0xFFFFFFFF),
+        )
+        DesktopAppType.GAME_2048 -> Triple(
+            listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
+            Icons.Rounded.Grid4x4,
+            Color(0xFFFFFFFF),
+        )
+        DesktopAppType.GAME_SNAKE -> Triple(
+            listOf(Color(0xFF22C55E), Color(0xFF059669)),
+            Icons.Rounded.SportsEsports,
+            Color(0xFFFFFFFF),
+        )
+        DesktopAppType.GAME_TICTACTOE -> Triple(
+            listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
+            Icons.Rounded.Tag,
             Color(0xFFFFFFFF),
         )
     }

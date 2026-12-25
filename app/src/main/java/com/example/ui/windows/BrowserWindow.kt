@@ -2,9 +2,15 @@ package com.example.ui.windows
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -53,6 +59,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.WinAccentCyan
@@ -75,9 +84,11 @@ fun BrowserWindow(
     onUrlChanged: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    var addressInput by remember { mutableStateOf(initialUrl) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var addressInput by remember(initialUrl) { mutableStateOf(initialUrl) }
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var rendererCrashed by remember { mutableStateOf(false) }
 
     val navigateTo: (String) -> Unit = { raw ->
         val trimmed = raw.trim()
@@ -88,15 +99,23 @@ fun BrowserWindow(
             else -> "https://www.google.com/search?q=${Uri.encode(trimmed)}"
         }
         addressInput = finalUrl
+        rendererCrashed = false
         onUrlChanged(finalUrl)
         webViewRef?.loadUrl(finalUrl)
     }
 
-    DisposableEffect(Unit) {
+    // Properly pause/resume WebView timers with Activity lifecycle to avoid orphan frame releases.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> webViewRef?.onPause()
+                Lifecycle.Event.ON_RESUME -> webViewRef?.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            webViewRef?.stopLoading()
-            webViewRef?.destroy()
-            webViewRef = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -125,7 +144,10 @@ fun BrowserWindow(
                     modifier = Modifier.size(16.dp),
                 )
             }
-            IconButton(onClick = { webViewRef?.reload() }) {
+            IconButton(onClick = {
+                rendererCrashed = false
+                webViewRef?.reload()
+            }) {
                 Icon(
                     Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.browser_reload),
@@ -225,51 +247,106 @@ fun BrowserWindow(
             )
         }
 
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.setSupportZoom(true)
-                    settings.builtInZoomControls = true
-                    settings.displayZoomControls = false
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): Boolean {
-                            val scheme = request?.url?.scheme ?: return false
-                            return if (scheme == "https") {
-                                false
-                            } else {
-                                // Block cleartext/unknown custom schemes inside embedded window.
-                                true
+        if (rendererCrashed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(Color(0xFF0E1522)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Web renderer stopped — tap Reload to recover.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WinTextSecondary,
+                )
+            }
+        } else {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        setBackgroundColor(AndroidColor.parseColor("#FF0E1522"))
+                        overScrollMode = View.OVER_SCROLL_NEVER
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            setSupportZoom(true)
+                            builtInZoomControls = true
+                            displayZoomControls = false
+                            loadWithOverviewMode = true
+                            useWideViewPort = true
+                            cacheMode = WebSettings.LOAD_DEFAULT
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                offscreenPreRaster = false
                             }
                         }
 
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (!url.isNullOrBlank()) {
-                                addressInput = url
-                                onUrlChanged(url)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val scheme = request?.url?.scheme ?: return false
+                                return scheme != "https"
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                if (!url.isNullOrBlank() && url != "about:blank") {
+                                    addressInput = url
+                                    onUrlChanged(url)
+                                }
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?,
+                            ): Boolean {
+                                rendererCrashed = true
+                                webViewRef = null
+                                return true
                             }
                         }
-                    }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            progress = newProgress
+
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                progress = newProgress
+                            }
                         }
+
+                        loadUrl(initialUrl)
+                        webViewRef = this
                     }
-                    loadUrl(initialUrl)
-                    webViewRef = this
-                }
-            },
-        )
+                },
+                onRelease = { webView ->
+                    // Detach and flush gracefully before destroy to prevent FrameEvents orphan frame releases.
+                    runCatching {
+                        webView.stopLoading()
+                        webView.onPause()
+                        webView.loadUrl("about:blank")
+                        webView.clearHistory()
+                        webView.webChromeClient = WebChromeClient()
+                        webView.webViewClient = WebViewClient()
+                        (webView.parent as? ViewGroup)?.removeView(webView)
+                        webView.removeAllViews()
+                        webView.destroy()
+                    }
+                    if (webViewRef === webView) {
+                        webViewRef = null
+                    }
+                },
+            )
+        }
     }
 }

@@ -10,15 +10,20 @@ enum class DesktopAppType(
     val defaultWidthFraction: Float,
     val defaultHeightFraction: Float,
     val isDesktopIcon: Boolean = true,
+    val allowMultiple: Boolean = false,
 ) {
     THIS_PC("This PC", "দিস পিসি", 0.62f, 0.72f),
     FILE_EXPLORER("File Explorer", "ফাইল এক্সপ্লোরার", 0.68f, 0.74f),
     RECYCLE_BIN("Recycle Bin", "রিসাইকেল বিন", 0.56f, 0.66f),
-    BROWSER("Browser", "ব্রাউজার", 0.74f, 0.80f),
+    BROWSER("Browser", "ব্রাউজার", 0.72f, 0.78f, allowMultiple = true),
+    GAMES_HUB("Games & Web", "গেমস ও ওয়েব", 0.70f, 0.78f),
     INSTALLED_APPS("Apps", "অ্যাপস", 0.66f, 0.76f),
     PERMISSIONS("Permissions", "পারমিশন", 0.66f, 0.78f),
     SETTINGS("Settings", "সেটিংস", 0.64f, 0.74f),
     NOTEPAD("Notepad", "নোটপ্যাড", 0.52f, 0.62f),
+    GAME_2048("2048", "২০৪৮ গেম", 0.44f, 0.80f, isDesktopIcon = false),
+    GAME_SNAKE("Snake", "স্নেক গেম", 0.48f, 0.80f, isDesktopIcon = false),
+    GAME_TICTACTOE("Tic-Tac-Toe", "টিক-ট্যাক-টো", 0.42f, 0.76f, isDesktopIcon = false),
 }
 
 enum class SnapLayout(val label: String) {
@@ -42,8 +47,8 @@ enum class AppLaunchMode(val label: String, val descBn: String) {
         descBn = "Split-Screen / পাশাপাশি আলাদা উইন্ডোতে খোলার চেষ্টা করবে"
     ),
     STANDARD_TASK(
-        label = "Full Window",
-        descBn = "অ্যাপটিকে আলাদা Android টাস্কে সরাসরি খুলবে"
+        label = "Full Window + Bar",
+        descBn = "Landscape মোডে খুলবে এবং Floating Win11 Bar উপরে ভাসবে"
     ),
 }
 
@@ -74,6 +79,7 @@ data class WindowState(
     val zIndex: Int = 1,
     val snapLayout: SnapLayout? = null,
     val restoreBounds: WindowBounds? = null,
+    val initialUrl: String? = null,
 )
 
 data class WindowBounds(
@@ -168,6 +174,9 @@ data class MainUiState(
     val isPrefsLoaded: Boolean = false,
     val isPcMode: Boolean = false,
     val rotationLocked: Boolean = false,
+    val forceSystemLandscape: Boolean = true,
+    val showFloatingOverlayBar: Boolean = true,
+    val canDrawOverlays: Boolean = false,
     val wallpaper: WallpaperOption = WallpaperOption.BLOOM,
     val launchMode: AppLaunchMode = AppLaunchMode.FREEFORM_WINDOW,
     val compactTaskbar: Boolean = true,
@@ -178,8 +187,10 @@ data class MainUiState(
     val isStartMenuOpen: Boolean = false,
     val isControlPanelOpen: Boolean = false,
     val isSearchOpen: Boolean = false,
+    val isExitPcModeDialogOpen: Boolean = false,
     val searchQuery: String = "",
     val installedApps: List<InstalledAppInfo> = emptyList(),
+    val recentExternalApps: List<InstalledAppInfo> = emptyList(),
     val isLoadingApps: Boolean = false,
     val permissions: List<PermissionItem> = emptyList(),
     val telemetry: SystemTelemetry = SystemTelemetry(),

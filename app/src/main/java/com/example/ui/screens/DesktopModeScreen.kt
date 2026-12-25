@@ -1,18 +1,19 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -30,12 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.model.AppLaunchResult
 import com.example.model.DesktopAppType
 import com.example.model.MainUiState
+import com.example.model.PermissionId
+import com.example.model.RecycleBinEntry
 import com.example.ui.DesktopViewModel
 import com.example.ui.FileExplorerState
 import com.example.ui.components.CompactControlPanel
@@ -66,18 +70,23 @@ import com.example.ui.components.GlassWindowFrame
 import com.example.ui.theme.BengaliFontFamily
 import com.example.ui.theme.WinAccentCyan
 import com.example.ui.theme.WinCanvasDeep
+import com.example.ui.theme.WinDanger
 import com.example.ui.theme.WinSurfaceElevated
 import com.example.ui.theme.WinTextPrimary
 import com.example.ui.theme.WinTextSecondary
+import com.example.ui.theme.WinWarning
 import com.example.ui.windows.BrowserWindow
 import com.example.ui.windows.FileExplorerWindow
+import com.example.ui.windows.Game2048Window
+import com.example.ui.windows.GameSnakeWindow
+import com.example.ui.windows.GameTicTacToeWindow
+import com.example.ui.windows.GamesHubWindow
 import com.example.ui.windows.InstalledAppsWindow
 import com.example.ui.windows.NotepadWindow
 import com.example.ui.windows.PermissionsWindow
 import com.example.ui.windows.RecycleBinWindow
 import com.example.ui.windows.SettingsWindow
 import com.example.ui.windows.ThisPcWindow
-import com.example.model.RecycleBinEntry
 
 @Composable
 fun DesktopModeScreen(
@@ -94,12 +103,16 @@ fun DesktopModeScreen(
         state.installedApps.filter { it.packageName in state.pinnedPackages }
     }
 
-    // Handle system Back cleanly in PC Mode
+    // Persistent PC Mode: Back NEVER exits Windows 11!
+    // User MUST explicitly turn PC Mode OFF via Start Menu / Control Panel / Notification / Floating Bar.
     BackHandler {
         when {
+            state.isExitPcModeDialogOpen -> viewModel.dismissExitPcModeDialog()
             state.isStartMenuOpen || state.isControlPanelOpen || state.isSearchOpen -> viewModel.closeOverlays()
             state.activeWindowId != null -> viewModel.minimizeWindow(state.activeWindowId)
-            else -> viewModel.setPcMode(false)
+            else -> {
+                // Intentionally keep Windows 11 PC Mode ON.
+            }
         }
     }
 
@@ -145,7 +158,7 @@ fun DesktopModeScreen(
                 val workspaceWidthPx = with(density) { maxWidth.toPx() }
                 val workspaceHeightPx = with(density) { maxHeight.toPx() }
 
-                // Desktop Icons column(s)
+                // Desktop Icons column
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -153,7 +166,7 @@ fun DesktopModeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    DesktopAppType.entries.forEach { app ->
+                    DesktopAppType.entries.filter { it.isDesktopIcon }.forEach { app ->
                         DesktopShortcutTile(
                             label = app.title,
                             onClick = { viewModel.openWindow(app) },
@@ -189,11 +202,40 @@ fun DesktopModeScreen(
                     }
                 }
 
+                // Slim honest Overlay permission reminder chip at top-right if user hasn't granted it yet
+                if (!state.canDrawOverlays) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 10.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color(0xD91A2334))
+                            .border(0.7.dp, WinWarning.copy(alpha = 0.5f), RoundedCornerShape(99.dp))
+                            .clickable { viewModel.openPermissionSettings(PermissionId.OVERLAY) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Layers,
+                            contentDescription = null,
+                            tint = WinWarning,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Enable Overlay for Floating Bar & Landscape Lock",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WinTextPrimary,
+                        )
+                    }
+                }
+
                 // Floating Draggable/Resizable/Snappable Windows Layer
                 state.windows
                     .filter { !it.isMinimized }
                     .sortedBy { it.zIndex }
                     .forEach { window ->
+                        key(window.id) {
                         GlassWindowFrame(
                             window = window,
                             isActive = window.id == state.activeWindowId,
@@ -236,9 +278,16 @@ fun DesktopModeScreen(
                                     onEmptyBin = viewModel::emptyRecycleBin,
                                 )
                                 DesktopAppType.BROWSER -> BrowserWindow(
-                                    initialUrl = state.browserUrl,
+                                    initialUrl = window.initialUrl ?: state.browserUrl,
                                     onUrlChanged = viewModel::updateBrowserUrl,
                                 )
+                                DesktopAppType.GAMES_HUB -> GamesHubWindow(
+                                    onOpenWebWindow = viewModel::openWebWindow,
+                                    onOpenBuiltInGame = viewModel::openWindow,
+                                )
+                                DesktopAppType.GAME_2048 -> Game2048Window()
+                                DesktopAppType.GAME_SNAKE -> GameSnakeWindow()
+                                DesktopAppType.GAME_TICTACTOE -> GameTicTacToeWindow()
                                 DesktopAppType.INSTALLED_APPS -> InstalledAppsWindow(
                                     apps = state.installedApps,
                                     isLoading = state.isLoadingApps,
@@ -262,11 +311,17 @@ fun DesktopModeScreen(
                                     compactTaskbar = state.compactTaskbar,
                                     snapEnabled = state.snapEnabled,
                                     rotationLocked = state.rotationLocked,
+                                    forceSystemLandscape = state.forceSystemLandscape,
+                                    showFloatingOverlayBar = state.showFloatingOverlayBar,
+                                    canDrawOverlays = state.canDrawOverlays,
                                     onSelectWallpaper = viewModel::setWallpaper,
                                     onSelectLaunchMode = viewModel::setLaunchMode,
                                     onToggleCompactTaskbar = viewModel::setCompactTaskbar,
                                     onToggleSnapEnabled = viewModel::setSnapEnabled,
                                     onToggleRotationLock = viewModel::toggleRotationLock,
+                                    onToggleForceSystemLandscape = viewModel::toggleForceSystemLandscape,
+                                    onToggleShowFloatingOverlayBar = viewModel::toggleShowFloatingOverlayBar,
+                                    onOpenOverlayPermission = { viewModel.openPermissionSettings(PermissionId.OVERLAY) },
                                     onOpenDeveloperOptions = viewModel::openDeveloperOptions,
                                     onOpenDisplaySettings = viewModel::openDisplaySettings,
                                 )
@@ -276,6 +331,7 @@ fun DesktopModeScreen(
                                     onSaveToFile = viewModel::saveNotepadToFile,
                                 )
                             }
+                        }
                         }
                     }
 
@@ -294,7 +350,7 @@ fun DesktopModeScreen(
                         onSearchQueryChange = viewModel::updateSearchQuery,
                         onOpenDesktopApp = viewModel::openWindow,
                         onLaunchInstalledApp = viewModel::launchInstalledApp,
-                        onExitPcMode = { viewModel.setPcMode(false) },
+                        onExitPcMode = viewModel::requestExitPcMode,
                     )
                 }
 
@@ -328,14 +384,18 @@ fun DesktopModeScreen(
                     CompactControlPanel(
                         telemetry = state.telemetry,
                         rotationLocked = state.rotationLocked,
+                        forceSystemLandscape = state.forceSystemLandscape,
+                        showFloatingOverlayBar = state.showFloatingOverlayBar,
                         onOpenWifiSettings = viewModel::openWifiSettings,
                         onOpenBluetoothSettings = viewModel::openBluetoothSettings,
                         onToggleRotationLock = viewModel::toggleRotationLock,
+                        onToggleForceSystemLandscape = viewModel::toggleForceSystemLandscape,
+                        onToggleFloatingBar = viewModel::toggleShowFloatingOverlayBar,
                         onVolumeChange = viewModel::setVolumeFraction,
                         onBrightnessChange = { viewModel.setBrightnessFraction(it) },
                         onOpenSettings = { viewModel.openWindow(DesktopAppType.SETTINGS) },
                         onOpenPermissions = { viewModel.openWindow(DesktopAppType.PERMISSIONS) },
-                        onExitPcMode = { viewModel.setPcMode(false) },
+                        onExitPcMode = viewModel::requestExitPcMode,
                     )
                 }
             }
@@ -344,6 +404,7 @@ fun DesktopModeScreen(
             DesktopTaskbar(
                 compact = state.compactTaskbar,
                 windows = state.windows,
+                recentExternalApps = state.recentExternalApps,
                 activeWindowId = state.activeWindowId,
                 isStartOpen = state.isStartMenuOpen,
                 isSearchOpen = state.isSearchOpen,
@@ -352,10 +413,43 @@ fun DesktopModeScreen(
                 onToggleStart = viewModel::toggleStartMenu,
                 onToggleSearch = viewModel::toggleSearchOverlay,
                 onTaskbarAppClick = viewModel::onTaskbarAppClicked,
+                onLaunchExternalApp = viewModel::launchInstalledApp,
                 onToggleControlPanel = viewModel::toggleControlPanel,
                 onShowDesktop = viewModel::minimizeAllWindows,
             )
         }
+    }
+
+    // Explicit PC Mode OFF Confirmation Dialog
+    if (state.isExitPcModeDialogOpen) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissExitPcModeDialog,
+            containerColor = WinSurfaceElevated,
+            title = {
+                Text(
+                    text = "Turn Off Windows 11 PC Mode?",
+                    color = WinTextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Text(
+                    text = "PC Mode বন্ধ করলে ফ্লোটিং উইন্ডোজ বার ও Landscape লক বন্ধ হয়ে ফোন আবার স্বাভাবিক Portrait Phone Mode-এ ফিরে যাবে।",
+                    color = WinTextSecondary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = BengaliFontFamily),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.setPcMode(false) }) {
+                    Text("Turn Off PC", color = WinDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissExitPcModeDialog) {
+                    Text("Keep PC ON", color = WinAccentCyan)
+                }
+            },
+        )
     }
 }
 

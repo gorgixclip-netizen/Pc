@@ -173,7 +173,7 @@ fun CompactStartMenu(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(DesktopAppType.entries) { app ->
+                items(DesktopAppType.entries.filter { it.isDesktopIcon }) { app ->
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -238,7 +238,7 @@ fun CompactStartMenu(
 
         HorizontalDivider(color = WinBorderSubtle)
 
-        // Footer: Exit PC Mode button
+        // Footer: Turn Off PC Mode button (triggers confirmation dialog)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -261,7 +261,7 @@ fun CompactStartMenu(
                 ) {
                     Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, tint = WinDanger, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Phone Mode", style = MaterialTheme.typography.labelSmall, color = WinDanger)
+                    Text("Turn Off PC", style = MaterialTheme.typography.labelSmall, color = WinDanger)
                 }
             }
         }
@@ -272,9 +272,13 @@ fun CompactStartMenu(
 fun CompactControlPanel(
     telemetry: SystemTelemetry,
     rotationLocked: Boolean,
+    forceSystemLandscape: Boolean,
+    showFloatingOverlayBar: Boolean,
     onOpenWifiSettings: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onToggleRotationLock: () -> Unit,
+    onToggleForceSystemLandscape: () -> Unit,
+    onToggleFloatingBar: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onOpenSettings: () -> Unit,
@@ -285,16 +289,16 @@ fun CompactControlPanel(
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
-            .width(276.dp)
+            .width(284.dp)
             .shadow(20.dp, shape)
             .clip(shape)
             .background(WinFlyoutSurface)
             .border(0.9.dp, WinBorderStrong, shape)
             .padding(10.dp)
             .testTag("control_panel_flyout"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        // Quick toggle grid (2x2 compact tiles)
+        // Quick toggle grid (3x2 compact tiles)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -320,15 +324,34 @@ fun CompactControlPanel(
         ) {
             QuickTile(
                 modifier = Modifier.weight(1f),
+                icon = if (forceSystemLandscape) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
+                label = if (forceSystemLandscape) "Force Land" else "Free Rot.",
+                active = forceSystemLandscape,
+                onClick = onToggleForceSystemLandscape,
+            )
+            QuickTile(
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.Apps,
+                label = if (showFloatingOverlayBar) "Float Bar" else "Bar OFF",
+                active = showFloatingOverlayBar,
+                onClick = onToggleFloatingBar,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            QuickTile(
+                modifier = Modifier.weight(1f),
                 icon = if (rotationLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
-                label = if (rotationLocked) "Locked" else "Auto Land.",
+                label = if (rotationLocked) "Side Lock" else "Sensor",
                 active = rotationLocked,
                 onClick = onToggleRotationLock,
             )
             QuickTile(
                 modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Smartphone,
-                label = "Exit PC",
+                icon = Icons.Rounded.PowerSettingsNew,
+                label = "Turn Off PC",
                 active = false,
                 onClick = onExitPcMode,
             )

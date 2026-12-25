@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DesktopPreferences
@@ -21,6 +22,7 @@ import com.example.model.SnapLayout
 import com.example.model.WallpaperOption
 import com.example.model.WindowBounds
 import com.example.model.WindowState
+import com.example.system.DesktopOverlayService
 import com.example.system.FileSystemManager
 import com.example.system.InstalledAppsManager
 import com.example.system.PermissionStatusManager
@@ -77,6 +79,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             val saved = prefs.settingsFlow.first()
+            val canOverlay = Settings.canDrawOverlays(getApplication())
             _uiState.update {
                 it.copy(
                     isPrefsLoaded = true,
@@ -86,6 +89,9 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                     compactTaskbar = saved.compactTaskbar,
                     snapEnabled = saved.snapEnabled,
                     rotationLocked = saved.rotationLocked,
+                    forceSystemLandscape = saved.forceSystemLandscape,
+                    showFloatingOverlayBar = saved.showFloatingOverlayBar,
+                    canDrawOverlays = canOverlay,
                     pinnedPackages = saved.pinnedPackages,
                     notepadText = saved.notepadText,
                     browserUrl = saved.lastBrowserUrl,
@@ -94,6 +100,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             if (saved.isPcMode && _uiState.value.windows.isEmpty()) {
                 openWindow(DesktopAppType.THIS_PC)
             }
+            syncOverlayService()
             if (!saved.lastTreeUri.isNullOrBlank()) {
                 val uri = runCatching { Uri.parse(saved.lastTreeUri) }.getOrNull()
                 if (uri != null) {
@@ -108,6 +115,17 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         refreshRecycleBin()
         registerSystemBroadcasts()
         startClockLoop()
+    }
+
+    private fun syncOverlayService() {
+        val st = _uiState.value
+        DesktopOverlayService.syncState(
+            context = getApplication(),
+            isPcMode = st.isPcMode,
+            showFloatingBar = st.showFloatingOverlayBar,
+            forceLandscape = st.forceSystemLandscape,
+            rotationLocked = st.rotationLocked,
+        )
     }
 
     private fun registerSystemBroadcasts() {
@@ -141,9 +159,14 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onResumeRefresh() {
+        val canOverlay = Settings.canDrawOverlays(getApplication())
+        _uiState.update { it.copy(canDrawOverlays = canOverlay) }
         refreshTelemetry()
         refreshPermissions()
         refreshRecycleBin()
+        if (_uiState.value.isPcMode) {
+            syncOverlayService()
+        }
     }
 
     fun refreshTelemetry() {
@@ -180,17 +203,49 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 isStartMenuOpen = false,
                 isControlPanelOpen = false,
                 isSearchOpen = false,
+                isExitPcModeDialogOpen = false,
             )
         }
         if (enabled && _uiState.value.windows.isEmpty()) {
             openWindow(DesktopAppType.THIS_PC)
         }
+        syncOverlayService()
+    }
+
+    fun requestExitPcMode() {
+        _uiState.update {
+            it.copy(
+                isExitPcModeDialogOpen = true,
+                isStartMenuOpen = false,
+                isControlPanelOpen = false,
+                isSearchOpen = false,
+            )
+        }
+    }
+
+    fun dismissExitPcModeDialog() {
+        _uiState.update { it.copy(isExitPcModeDialogOpen = false) }
     }
 
     fun toggleRotationLock() {
         val newVal = !_uiState.value.rotationLocked
         viewModelScope.launch { prefs.setRotationLocked(newVal) }
         _uiState.update { it.copy(rotationLocked = newVal) }
+        syncOverlayService()
+    }
+
+    fun toggleForceSystemLandscape() {
+        val newVal = !_uiState.value.forceSystemLandscape
+        viewModelScope.launch { prefs.setForceSystemLandscape(newVal) }
+        _uiState.update { it.copy(forceSystemLandscape = newVal) }
+        syncOverlayService()
+    }
+
+    fun toggleShowFloatingOverlayBar() {
+        val newVal = !_uiState.value.showFloatingOverlayBar
+        viewModelScope.launch { prefs.setShowFloatingOverlayBar(newVal) }
+        _uiState.update { it.copy(showFloatingOverlayBar = newVal) }
+        syncOverlayService()
     }
 
     fun setWallpaper(option: WallpaperOption) {
@@ -258,12 +313,18 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun launchInstalledApp(app: InstalledAppInfo) {
+        // Ensure persistent overlay service & landscape lock are running before switching app
+        if (_uiState.value.isPcMode) {
+            syncOverlayService()
+        }
         val mode = _uiState.value.launchMode
         val result = appsManager.launchApp(app, mode)
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val updatedRecent = (listOf(app) + state.recentExternalApps.filterNot { it.packageName == app.packageName }).take(5)
+            state.copy(
                 launchFeedback = result,
                 lastLaunchedAppLabel = app.label,
+                recentExternalApps = updatedRecent,
                 isStartMenuOpen = false,
                 isSearchOpen = false,
             )
@@ -274,10 +335,47 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(launchFeedback = null) }
     }
 
-    // Window Management (supports 6+ concurrent windows smoothly)
-    fun openWindow(type: DesktopAppType) {
+    /**
+     * Opens any website, web app, or HTML5 game inside its own draggable Windows 11 Browser window.
+     */
+    fun openWebWindow(title: String, url: String) {
         _uiState.update { state ->
-            val existing = state.windows.firstOrNull { it.type == type }
+            val offsetIndex = state.windows.size % 6
+            val x = (0.10f + offsetIndex * 0.04f).coerceIn(0.05f, 0.34f)
+            val y = (0.04f + offsetIndex * 0.05f).coerceIn(0.02f, 0.22f)
+            val z = ++nextZIndex
+            val newWin = WindowState(
+                id = "BROWSER_${System.currentTimeMillis()}_${state.windows.size}",
+                type = DesktopAppType.BROWSER,
+                title = title,
+                xFraction = x,
+                yFraction = y,
+                widthFraction = DesktopAppType.BROWSER.defaultWidthFraction,
+                heightFraction = DesktopAppType.BROWSER.defaultHeightFraction,
+                zIndex = z,
+                initialUrl = url,
+            )
+            val baseList = if (state.windows.size >= 8) state.windows.drop(1) else state.windows
+            state.copy(
+                windows = baseList + newWin,
+                activeWindowId = newWin.id,
+                isStartMenuOpen = false,
+                isControlPanelOpen = false,
+                isSearchOpen = false,
+            )
+        }
+    }
+
+    // Window Management (supports 8 concurrent windows smoothly)
+    fun openWindow(type: DesktopAppType) {
+        if (type == DesktopAppType.BROWSER) {
+            val existingCount = _uiState.value.windows.count { it.type == DesktopAppType.BROWSER }
+            val title = if (existingCount == 0) "Browser" else "Browser ${existingCount + 1}"
+            openWebWindow(title, _uiState.value.browserUrl)
+            return
+        }
+        _uiState.update { state ->
+            val existing = if (!type.allowMultiple) state.windows.firstOrNull { it.type == type } else null
             if (existing != null) {
                 val z = ++nextZIndex
                 val updated = state.windows.map {
@@ -292,7 +390,6 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
 
-            // Cap politely at 8 simultaneous windows (focus oldest minimized or replace oldest)
             val offsetIndex = state.windows.size % 6
             val x = (0.11f + offsetIndex * 0.045f).coerceIn(0.06f, 0.35f)
             val y = (0.04f + offsetIndex * 0.055f).coerceIn(0.02f, 0.24f)

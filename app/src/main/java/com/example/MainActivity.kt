@@ -1,10 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -14,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -31,11 +37,22 @@ import com.example.ui.theme.WinTextSecondary
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_EXIT_PC_MODE = "extra_exit_pc_mode"
+    }
+
     private val viewModel: DesktopViewModel by viewModels()
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        // Notification permission result is optional; PC Mode works regardless.
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleExitIntent(intent)
 
         setContent {
             Win11DesktopTheme {
@@ -48,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     if (!state.isPrefsLoaded) return@LaunchedEffect
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
                     if (state.isPcMode) {
+                        requestNotificationPermissionIfNeeded()
                         requestedOrientation = if (state.rotationLocked) {
                             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                         } else {
@@ -148,8 +166,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleExitIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onResumeRefresh()
+    }
+
+    private fun handleExitIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_EXIT_PC_MODE, false) == true) {
+            intent.removeExtra(EXTRA_EXIT_PC_MODE)
+            viewModel.setPcMode(false)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 }

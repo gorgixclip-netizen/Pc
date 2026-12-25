@@ -58,11 +58,17 @@ fun SettingsWindow(
     compactTaskbar: Boolean,
     snapEnabled: Boolean,
     rotationLocked: Boolean,
+    forceSystemLandscape: Boolean,
+    showFloatingOverlayBar: Boolean,
+    canDrawOverlays: Boolean,
     onSelectWallpaper: (WallpaperOption) -> Unit,
     onSelectLaunchMode: (AppLaunchMode) -> Unit,
     onToggleCompactTaskbar: (Boolean) -> Unit,
     onToggleSnapEnabled: (Boolean) -> Unit,
     onToggleRotationLock: () -> Unit,
+    onToggleForceSystemLandscape: () -> Unit,
+    onToggleShowFloatingOverlayBar: () -> Unit,
+    onOpenOverlayPermission: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onOpenDisplaySettings: () -> Unit,
 ) {
@@ -156,8 +162,37 @@ fun SettingsWindow(
             }
         }
 
+        // Persistent PC Mode Overlay & Rotation
+        Text("Persistent PC Mode & Rotation", style = MaterialTheme.typography.titleSmall, color = WinTextPrimary)
+        SettingToggleRow(
+            title = "Force Landscape Over Apps & Games",
+            subtitle = "Keep phone rotated in Landscape across other apps (needs Overlay permission)",
+            checked = forceSystemLandscape,
+            onCheckedChange = { onToggleForceSystemLandscape() },
+        )
+        SettingToggleRow(
+            title = "Floating Win11 Control Bar",
+            subtitle = "Stay visible on top of games/apps so PC Mode stays ON",
+            checked = showFloatingOverlayBar,
+            onCheckedChange = { onToggleShowFloatingOverlayBar() },
+        )
+        if (!canDrawOverlays) {
+            FilledTonalButton(
+                onClick = onOpenOverlayPermission,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = WinAccentCyanSoft,
+                    contentColor = WinAccentCyan,
+                ),
+            ) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Grant Display Over Other Apps Permission", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
         // Compact Toggle Settings
-        Text("Desktop & Rotation", style = MaterialTheme.typography.titleSmall, color = WinTextPrimary)
+        Text("Desktop & Taskbar", style = MaterialTheme.typography.titleSmall, color = WinTextPrimary)
         SettingToggleRow(
             title = "Compact Taskbar",
             subtitle = "Keep bottom Windows 11 taskbar slim & centered",
@@ -171,7 +206,7 @@ fun SettingsWindow(
             onCheckedChange = onToggleSnapEnabled,
         )
         SettingToggleRow(
-            title = "Lock Landscape Orientation",
+            title = "Lock Single Landscape Side",
             subtitle = "Prevent sensor flips while in PC Mode",
             checked = rotationLocked,
             onCheckedChange = { onToggleRotationLock() },

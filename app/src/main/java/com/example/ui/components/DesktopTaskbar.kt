@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -27,11 +30,13 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DesktopAppType
+import com.example.model.InstalledAppInfo
 import com.example.model.SystemTelemetry
 import com.example.model.WindowState
 import com.example.ui.theme.MonoFontFamily
@@ -53,6 +59,7 @@ import com.example.ui.theme.WinTextSecondary
 private val PinnedTaskbarApps = listOf(
     DesktopAppType.FILE_EXPLORER,
     DesktopAppType.BROWSER,
+    DesktopAppType.GAMES_HUB,
     DesktopAppType.INSTALLED_APPS,
     DesktopAppType.THIS_PC,
     DesktopAppType.PERMISSIONS,
@@ -62,6 +69,7 @@ private val PinnedTaskbarApps = listOf(
 fun DesktopTaskbar(
     compact: Boolean,
     windows: List<WindowState>,
+    recentExternalApps: List<InstalledAppInfo>,
     activeWindowId: String?,
     isStartOpen: Boolean,
     isSearchOpen: Boolean,
@@ -70,6 +78,7 @@ fun DesktopTaskbar(
     onToggleStart: () -> Unit,
     onToggleSearch: () -> Unit,
     onTaskbarAppClick: (DesktopAppType) -> Unit,
+    onLaunchExternalApp: (InstalledAppInfo) -> Unit,
     onToggleControlPanel: () -> Unit,
     onShowDesktop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -85,11 +94,12 @@ fun DesktopTaskbar(
             .background(WinTaskbarSurface)
             .border(width = 0.6.dp, color = WinBorderSubtle),
     ) {
-        // Centered Start + Search + Running Apps
+        // Centered Start + Search + Running Desktop Apps + Recent External Apps/Games
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 4.dp),
+                .padding(start = 4.dp, end = 128.dp)
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -133,11 +143,12 @@ fun DesktopTaskbar(
 
             Spacer(Modifier.width(2.dp))
 
-            // Pinned & Running Apps
+            // Pinned & Running Desktop Apps
             taskbarTypes.forEach { type ->
-                val win = windows.firstOrNull { it.type == type }
-                val isOpen = win != null
-                val isFocused = win != null && win.id == activeWindowId && !win.isMinimized
+                val count = windows.count { it.type == type }
+                val activeWin = windows.firstOrNull { it.type == type && it.id == activeWindowId && !it.isMinimized }
+                val isOpen = count > 0
+                val isFocused = activeWin != null
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -165,6 +176,56 @@ fun DesktopTaskbar(
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(if (isFocused) WinAccentCyan else WinTextSecondary),
                         )
+                    }
+                    if (count > 1) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 2.dp, end = 2.dp)
+                                .size(12.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(WinAccentCyan),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF070B14),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (recentExternalApps.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(WinBorderSubtle)
+                )
+                recentExternalApps.take(3).forEach { extApp ->
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x14FFFFFF))
+                            .clickable { onLaunchExternalApp(extApp) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (extApp.iconBitmap != null) {
+                            Image(
+                                bitmap = extApp.iconBitmap.asImageBitmap(),
+                                contentDescription = extApp.label,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp)),
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Apps, contentDescription = extApp.label, tint = WinAccentCyan, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -221,7 +282,6 @@ fun DesktopTaskbar(
                     )
                 }
 
-                // Live Clock
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = telemetry.clockTime,
@@ -238,7 +298,6 @@ fun DesktopTaskbar(
                 }
             }
 
-            // Show Desktop edge sliver
             val showDesktopCd = stringResource(R.string.show_desktop)
             Box(
                 modifier = Modifier
